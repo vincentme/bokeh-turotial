@@ -1,0 +1,20 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# mdbook build output
+book/
+
+# other files
+.DS_Store
+.python-version
+main.py
+pyproject.toml
+uv.lock
