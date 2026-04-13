@@ -10,7 +10,7 @@
 | `bokeh.layouts`        | 布局管理       |
 | `bokeh.transform`      | 数据转换       |
 | `bokeh.palettes`       | 调色板         |
-| `bokeh.tile_providers` | 地图瓦片       |
+| `figure.add_tile()` / `xyzservices` | 地图瓦片       |
 
 ### Figure常用方法
 

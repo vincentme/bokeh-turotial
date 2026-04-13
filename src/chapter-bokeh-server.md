@@ -1,5 +1,7 @@
 # 第七章：Bokeh Server进阶
 
+> **前置知识**：本章需要了解 ColumnDataSource（[第二章 2.2](chapter-core-concepts.md)）和 CustomJS 回调（[第六章 6.7](chapter-interaction.md)）。Bokeh 三层架构的概念见[第二章 2.2.6](chapter-core-concepts.md)。
+
 ### 7.1 为什么需要Bokeh Server？
 
 **CustomJS的局限**：
@@ -13,13 +15,23 @@
 - 支持实时数据更新
 - 支持多用户会话
 
+> **运行方式提醒**：本章中的 Python 回调示例必须通过 `bokeh serve` 运行。直接使用 `python app.py`、`show()` 或 `save()` 生成静态 HTML 时，Python 端回调不会执行；静态 HTML 交互应使用 `CustomJS`。
+>
+> **交叉引用**：
+> - 如果你还不熟悉 `ColumnDataSource`、`Document` 与 `curdoc()` 的关系，建议先回看[第二章](chapter-core-concepts.md)。
+> - 如果你只是想做浏览器端交互而不需要 Python 回调，建议先看[第六章](chapter-interaction.md)中的 `CustomJS`。
+> - 关于输出、嵌入和部署后的访问方式，可继续阅读[第八章](chapter-output.md)。
+
 ### 7.2 第一个Bokeh Server应用
 
 **创建文件app.py**：
 
+> 这是一个 Bokeh Server 应用，请保存为 `app.py` 后使用 `bokeh serve app.py --show` 运行。
+
 ```python
 # app.py
-from bokeh.plotting import figure, curdoc
+from bokeh.io import curdoc
+from bokeh.plotting import figure
 from bokeh.models import Slider, ColumnDataSource
 from bokeh.layouts import column
 import numpy as np
@@ -183,7 +195,7 @@ source.selected.on_change('indices', callback)
 
 ```python
 import random
-from bokeh.plotting import curdoc
+from bokeh.io import curdoc
 
 source = ColumnDataSource(data={'x': [], 'y': []})
 p = figure()
@@ -309,6 +321,14 @@ bokeh serve dashboard.py --show
 ```
 
 ### 7.7 应用模板结构
+
+在继续看部署之前，建议先把这一节和[第五章](chapter-layout-and-style.md)连起来理解：
+
+- 第五章解决的是“页面怎么排版、控件和图表怎么组织”
+- 本章解决的是“这些控件变化后，Python 代码如何真正响应”
+- 第九章会继续讨论“这些回调和实时更新在数据量变大时如何优化”
+
+如果你发现自己在仪表板代码里同时处理布局、数据过滤、回调、部署，通常说明已经进入了 Bokeh Server 的核心使用场景。
 
 **推荐的项目结构**：
 
@@ -472,4 +492,220 @@ spec:
   type: LoadBalancer
 ```
 
+### 7.10 安全最佳实践
+
+**WebSocket安全配置**：
+
+```bash
+# 限制WebSocket连接的来源
+bokeh serve app.py \
+    --allow-websocket-origin=example.com \
+    --allow-websocket-origin=www.example.com
+```
+
+**CORS设置**：
+
+```python
+# 在应用中配置CORS
+from bokeh.server.server import Server
+
+server = Server({'/app': app}, 
+    allow_websocket_origin=["example.com"],
+    port=5006)
+```
+
+**身份验证集成**：
+
+```python
+# 使用Flask-Login进行身份验证
+from flask_login import login_required
+
+@app.route('/bokeh-app')
+@login_required
+def bokeh_app():
+    script = server_document('http://localhost:5006/app')
+    return render_template('app.html', script=script)
+```
+
+**敏感数据保护**：
+
+```python
+# 使用环境变量存储敏感信息
+import os
+
+DB_PASSWORD = os.environ.get('DB_PASSWORD')
+API_KEY = os.environ.get('API_KEY')
+
+# 不要在代码中硬编码敏感信息
+```
+
+### 7.11 生产环境部署清单
+
+**部署前检查**：
+
+- [ ] 设置正确的 `--allow-websocket-origin`
+- [ ] 配置HTTPS证书
+- [ ] 设置进程管理（systemd/supervisor）
+- [ ] 配置反向代理（Nginx/Apache）
+- [ ] 设置日志记录
+- [ ] 配置监控和告警
+
+**环境配置**：
+
+```bash
+# 生产环境启动命令
+bokeh serve app.py \
+    --port=5006 \
+    --allow-websocket-origin=example.com \
+    --num-procs=4 \
+    --log-level=warning \
+    --address=127.0.0.1
+```
+
+**性能调优**：
+
+```python
+# 使用数据流控制
+source.stream(new_data, rollover=1000)
+
+# 启用WebGL（大数据集）
+p = figure(output_backend="webgl")
+
+# 使用异步回调
+curdoc().add_periodic_callback(update, 1000)
+```
+
+**监控配置**：
+
+```bash
+# 使用systemd监控
+sudo systemctl enable bokeh-app
+sudo systemctl status bokeh-app
+
+# 查看日志
+journalctl -u bokeh-app -f
+```
+
+**Docker部署示例**：
+
+```dockerfile
+FROM python:3.11-slim
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+EXPOSE 5006
+HEALTHCHECK CMD curl -f http://localhost:5006/ || exit 1
+
+CMD ["bokeh", "serve", "app.py", \
+     "--port=5006", \
+     "--allow-websocket-origin=*", \
+     "--num-procs=2"]
+```
+
+## 7.12 本章小结
+
+这一章的重点不是“会写一个滑块回调”这么简单，而是理解 **Bokeh Server 让浏览器里的交互继续连接到 Python**。
+
+到这里，你应该已经建立了下面这条主线：
+
+- standalone HTML 适合浏览器端交互和 `CustomJS`
+- 一旦需要 Python 回调、周期更新、访问数据库或文件系统，就进入 Bokeh Server 场景
+- Bokeh Server 应用本质上是围绕 `curdoc()`、数据源、控件和回调组织起来的一个 Python Web 应用
+- 部署时不仅要考虑“能跑起来”，还要考虑 WebSocket、反向代理、安全、进程管理和资源限制
+
+可以把这一章和前后章节连起来看：
+
+- 本章前半部分是在承接[第六章](chapter-interaction.md)：当 `CustomJS` 不够时，就进入 Bokeh Server
+- 本章中的 `ColumnDataSource` 更新、`stream()`、`patch()` 又和[第二章](chapter-core-concepts.md)是连在一起的
+- 本章的部署、嵌入和访问方式，还要结合[第八章](chapter-output.md)理解
+- 本章里的实时回调、频率控制和数据规模问题，会在[第九章](chapter-performance.md)进一步展开
+
+## 7.13 常见坑
+
+### 坑 1：把 Bokeh Server 当成“高级版 show()”
+
+Bokeh Server 不是简单把 `show()` 换成 `bokeh serve`。  
+一旦进入 Server 模式，你就同时进入了这些问题域：
+
+- 会话状态
+- WebSocket 同步
+- 回调执行频率
+- 多用户访问
+- 部署与安全
+
+所以不要把它当成“只是让 Python 回调能跑”的小补丁，而要把它当成一个真正的应用运行环境。
+
+### 坑 2：所有问题都用 Python 回调解决
+
+很多交互其实根本不需要 Server，例如：
+
+- 改点大小
+- 简单过滤显示
+- 前端联动
+- tooltip 展示
+
+这些场景通常直接用 `CustomJS` 更轻量，也更容易部署。  
+经验上可以这样判断：
+
+- **只改前端展示**：优先 `CustomJS`
+- **需要 Python 参与计算或访问后端资源**：使用 Bokeh Server
+
+如果你不确定该怎么选，建议回看[第六章](chapter-interaction.md)。
+
+### 坑 3：回调能跑，但数据更新方式不对
+
+很多 Server 应用变卡，不是因为 Server 本身“太慢”，而是因为：
+- 每次都整体替换 `source.data`
+- 定时器频率过高
+- 明明只改一个值，却重传整份数据
+- 保留了过长的历史数据窗口
+
+更稳妥的思路通常是：
+
+- 追加数据用 `stream()`
+- 局部修改用 `patch()`
+- 控制 `rollover`
+- 把耗时计算和高频 UI 更新分开
+
+这部分建议和[第九章](chapter-performance.md)一起看。
+
+### 坑 4：本地能跑，部署后交互失效
+
+这通常不是图表代码本身的问题，而是部署链路的问题。最常见的原因包括：
+
+- `--allow-websocket-origin` 没配对
+- 反向代理没正确转发 WebSocket
+- 页面是 HTTPS，但 Bokeh Server 仍然走 HTTP
+- 多进程配置和会话状态设计不匹配
+
+所以生产环境部署时，应该把“图表功能正确”和“访问链路正确”分开排查。
+
+### 坑 5：应用代码越写越大，却没有及时拆结构
+
+一个 Bokeh Server 文件一开始可能只有几十行，但很快就会同时包含：
+
+- 数据加载
+- 图表创建
+- 控件定义
+- 回调逻辑
+- 布局组织
+- 部署配置假设
+
+如果不及时拆分，后面会很难维护。  
+建议尽早把代码拆成几类函数：
+
+- 数据准备函数
+- 图表创建函数
+- 控件创建函数
+- 回调绑定函数
+- 页面组装函数
+
+这样在继续扩展到多页面、多个数据源或复杂部署时，成本会低很多。
+
 ---
+
+> **延伸阅读**：Bokeh Server 应用的部署和安全见本章 7.10-7.11 节。Server 应用的性能优化见[第九章](chapter-performance.md)。输出选项见[第八章](chapter-output.md)；如果你还想回到前端交互和 `CustomJS` 的场景对比，请回看[第六章](chapter-interaction.md)。

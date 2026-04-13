@@ -3,7 +3,7 @@
 [简介](./README.md)
 
 - [第一章：快速入门](./chapter-quick-start.md)
-- [第二章：核心概念渐进](./chapter-core-concepts.md)
+- [第二章：核心概念详解](./chapter-core-concepts.md)
 - [第三章：基础图表类型](./chapter-basic-charts.md)
 - [第四章：数据转换与处理](./chapter-data-transform.md)
 - [第五章：布局系统与样式定制](./chapter-layout-and-style.md)

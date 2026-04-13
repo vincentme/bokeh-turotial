@@ -46,9 +46,11 @@ export_png(p, filename="plot.png")
 ### Bokeh Server
 
 ```python
-from bokeh.plotting import curdoc
+from bokeh.io import curdoc
 curdoc().add_root(layout)
 curdoc().title = "My App"
 ```
+
+运行方式：将代码保存为 `main.py`，然后执行 `bokeh serve --show main.py`。
 
 ---
